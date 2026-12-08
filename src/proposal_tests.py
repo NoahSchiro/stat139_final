@@ -6,7 +6,6 @@ import pandas as pd
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
 from scipy import stats
-from statsmodels.stats.multicomp import pairwise_tukeyhsd
 from statsmodels.stats.multitest import multipletests
 from statsmodels.stats.oneway import anova_oneway
 
@@ -109,17 +108,12 @@ def run_anova(df: pd.DataFrame) -> None:
     print("=== Welch's ANOVA ===")
     print(f"F = {float(welch.statistic):.4f}, p = {welch_p:.6g}")
 
-    # Tukey HSD
-    tukey = pairwise_tukeyhsd(sessions["skip_rate"], sessions["context_type"])
-
+    # Pairwise context comparisons (Bonferroni)
+    pairwise = clustered.t_test_pairwise("C(context_type)", method="bonferroni")
     print()
-    print("=== Tukey HSD Pairwise Comparisons ===")
-    print(tukey.summary())
-
-    pd.DataFrame(
-        tukey.summary().data[1:], columns=tukey.summary().data[0]
-    ).to_csv(ASSETS / "anova_tukey.csv", index=False)
-
+    print("=== Session-Clustered Pairwise Comparisons (Bonferroni) ===")
+    print(pairwise.result_frame.round(4).to_string())
+    pairwise.result_frame.to_csv(ASSETS / "anova_pairwise_clustered.csv")
 
     print()
     print("=== Session-Clustered Context Test ===")
