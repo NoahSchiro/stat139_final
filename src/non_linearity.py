@@ -20,6 +20,7 @@ ASSETS = Path("assets")
 def fit_wls(y: pd.Series, x: pd.DataFrame, weights: pd.Series) -> sm.WLS:
     return sm.WLS(y, x, weights=weights).fit(cov_type="HC3")
 
+
 def plot_partial_residuals(fit: sm.WLS, x: pd.DataFrame) -> None:
     fig, axes = plt.subplots(3, 4, figsize=(16, 11))
 
@@ -96,6 +97,7 @@ def main() -> None:
         print("None.")
     else:
         print(significant[["sq_p_fdr", "delta_r2"]].round(5).to_string())
+
 
 if __name__ == "__main__":
     main()

@@ -130,13 +130,10 @@ def run_anova(df: pd.DataFrame) -> None:
                 "anova_p": p_value,
                 "permutation_p": perm_p,
                 "session_clustered_p": cluster_p,
-                "welch_p": welch_p
+                "welch_p": welch_p,
             }
         ]
     ).to_csv(ASSETS / "anova_tests.csv", index=False)
-
-    
-
 
 
 def run_group_tests(df: pd.DataFrame) -> None:
