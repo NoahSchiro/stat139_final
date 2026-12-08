@@ -1,11 +1,13 @@
+"""Compare four reduced WLS specifications with different rhythm features."""
+
 from pathlib import Path
 
 import pandas as pd
 
+from scripts.model_analysis import CONTROLS
 from src.aggregate import AUDIO_FEATURES, aggregate
 from src.eda import load_analysis_table
 from src.model import design, fit_wls, vif_table
-from src.model_analysis import CONTROLS
 
 ASSETS = Path("assets")
 

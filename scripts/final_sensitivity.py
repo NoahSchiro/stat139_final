@@ -1,14 +1,16 @@
+"""Test how excluding unlabeled plays affects the selected WLS model."""
+
 from pathlib import Path
 
 import pandas as pd
 import statsmodels.api as sm
 from statsmodels.regression.linear_model import RegressionResultsWrapper
 
+from scripts.model_analysis import CONTROLS
+from scripts.model_robustness import AUDIO
 from src.aggregate import aggregate
 from src.eda import load_analysis_table
 from src.model import design
-from src.model_analysis import CONTROLS
-from src.model_robustness import AUDIO
 
 # Load the cleaned dataset
 df = load_analysis_table(Path("data/clean/session_tracks.csv"))

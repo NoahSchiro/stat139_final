@@ -1,3 +1,5 @@
+"""Compare baseline and reduced WLS models while evaluating multicollinearity."""
+
 from pathlib import Path
 
 from src.aggregate import AUDIO_FEATURES, aggregate

@@ -1,3 +1,5 @@
+"""Conduct ANOVA, permutation tests, and grouped audio-feature F-tests."""
+
 from pathlib import Path
 from typing import TypedDict
 
@@ -8,11 +10,11 @@ import statsmodels.formula.api as smf
 from scipy import stats
 from statsmodels.stats.multitest import multipletests
 
+from scripts.model_analysis import CONTROLS
+from scripts.model_robustness import AUDIO as MODEL_B_AUDIO
 from src.aggregate import AUDIO_FEATURES, aggregate
 from src.eda import load_analysis_table
 from src.model import design, fit_wls
-from src.model_analysis import CONTROLS
-from src.model_robustness import AUDIO as MODEL_B_AUDIO
 
 ASSETS = Path("assets")
 
