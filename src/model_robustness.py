@@ -136,7 +136,7 @@ def main() -> None:
     weights = base["n_plays"].to_numpy()
 
     rng = np.random.default_rng(139)
-    n_boot = 300
+    n_boot = 1000
     estimates = []
 
     # Resample tracks with replacement
