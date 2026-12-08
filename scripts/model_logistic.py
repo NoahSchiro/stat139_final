@@ -1,3 +1,5 @@
+"""Fits a logistic regression on skip counts."""
+
 from pathlib import Path
 
 import numpy as np
@@ -5,9 +7,9 @@ import pandas as pd
 import statsmodels.api as sm
 from scipy import stats
 
+from scripts.model_analysis import CONTROLS
+from scripts.model_robustness import AUDIO, PREDICTORS, prepare_data
 from src.model import design
-from src.model_analysis import CONTROLS
-from src.model_robustness import AUDIO, PREDICTORS, prepare_data
 
 ASSETS = Path("assets")
 

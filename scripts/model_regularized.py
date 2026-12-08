@@ -1,3 +1,5 @@
+"""Fit LASSO and ridge regressions on the audio features, with λ chosen by 10-fold CV."""
+
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -6,10 +8,10 @@ import pandas as pd
 from sklearn.linear_model import Lasso, LassoCV, RidgeCV, lasso_path
 from sklearn.model_selection import KFold
 
+from scripts.model_analysis import CONTROLS
 from src.aggregate import AUDIO_FEATURES, aggregate
 from src.eda import load_analysis_table, save_fig
 from src.model import design
-from src.model_analysis import CONTROLS
 
 ASSETS = Path("assets")
 CV = KFold(n_splits=10, shuffle=True, random_state=139)

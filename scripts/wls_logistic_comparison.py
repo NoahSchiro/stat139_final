@@ -1,10 +1,12 @@
+"""Model comparison of WLS and logistic models. Checks whether the WLS and logistic models agree on each audio feature."""
+
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from src.model_logistic import fit_glm, load_tracks, skip_counts
-from src.model_robustness import PREDICTORS, fit_model
+from scripts.model_logistic import fit_glm, load_tracks, skip_counts
+from scripts.model_robustness import PREDICTORS, fit_model
 
 ASSETS = Path("assets")
 

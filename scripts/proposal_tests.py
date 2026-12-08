@@ -1,4 +1,5 @@
-"""Conduct ANOVA, permutation tests, and grouped audio-feature F-tests."""
+"""Conduct ANOVA (classical and Welch), session-clustered Bonferroni pairwise
+comparisons, permutation tests, and grouped audio-feature F-tests."""
 
 from pathlib import Path
 from typing import TypedDict

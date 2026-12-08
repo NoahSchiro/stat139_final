@@ -1,4 +1,4 @@
-"""Nonlinearity check for Model B."""
+"""Nonlinearity check for Model B, whether any audio feature has a nonlinear effect on skip rate."""
 
 from pathlib import Path
 
@@ -9,10 +9,10 @@ import statsmodels.api as sm
 from statsmodels.nonparametric.smoothers_lowess import lowess
 from statsmodels.stats.multitest import multipletests
 
+from scripts.model_logistic import load_tracks
+from scripts.model_robustness import AUDIO, PREDICTORS
 from src.eda import save_fig
 from src.model import design
-from src.model_logistic import load_tracks
-from src.model_robustness import AUDIO, PREDICTORS
 
 ASSETS = Path("assets")
 
