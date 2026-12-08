@@ -6,7 +6,9 @@ import pandas as pd
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
 from scipy import stats
+from statsmodels.stats.multicomp import pairwise_tukeyhsd
 from statsmodels.stats.multitest import multipletests
+from statsmodels.stats.oneway import anova_oneway
 
 from src.aggregate import AUDIO_FEATURES, aggregate
 from src.eda import load_analysis_table
@@ -97,6 +99,28 @@ def run_anova(df: pd.DataFrame) -> None:
 
     cluster_p = float(test.pvalue)
 
+    # Bonus: Welch's ANOVA
+    welch = anova_oneway(
+        sessions["skip_rate"], sessions["context_type"], use_var="unequal"
+    )
+    welch_p = float(welch.pvalue)
+
+    print()
+    print("=== Welch's ANOVA ===")
+    print(f"F = {float(welch.statistic):.4f}, p = {welch_p:.6g}")
+
+    # Tukey HSD
+    tukey = pairwise_tukeyhsd(sessions["skip_rate"], sessions["context_type"])
+
+    print()
+    print("=== Tukey HSD Pairwise Comparisons ===")
+    print(tukey.summary())
+
+    pd.DataFrame(
+        tukey.summary().data[1:], columns=tukey.summary().data[0]
+    ).to_csv(ASSETS / "anova_tukey.csv", index=False)
+
+
     print()
     print("=== Session-Clustered Context Test ===")
     print(f"Wald p-value: {cluster_p:.6g}")
@@ -112,9 +136,13 @@ def run_anova(df: pd.DataFrame) -> None:
                 "anova_p": p_value,
                 "permutation_p": perm_p,
                 "session_clustered_p": cluster_p,
+                "welch_p": welch_p
             }
         ]
     ).to_csv(ASSETS / "anova_tests.csv", index=False)
+
+    
+
 
 
 def run_group_tests(df: pd.DataFrame) -> None:
