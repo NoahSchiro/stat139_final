@@ -16,10 +16,13 @@ uv run python main.py model   # fits the baseline WLS, writes figures and CSV ta
 
 ## Reports
 
-Both reports are written in [Typst](https://typst.app). The proposal is self-contained;
-the EDA report needs the figures above and must be compiled from the repo root:
+All reports are written in [Typst](https://typst.app). The proposal is self-contained;
+the EDA report and the final paper read figures from `assets/` and must be compiled
+from the repo root. The final paper uses the `charged-ieee` package, which Typst
+downloads on first compile.
 
 ```sh
 typst compile proposal/main.typ
 typst compile --root . reports/eda/main.typ
+typst compile --root . reports/final/main.typ
 ```
