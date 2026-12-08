@@ -1,4 +1,5 @@
-"""Conduct ANOVA, permutation tests, and grouped audio-feature F-tests."""
+"""Conduct ANOVA (classical and Welch), session-clustered Bonferroni pairwise
+comparisons, permutation tests, and grouped audio-feature F-tests."""
 
 from pathlib import Path
 from typing import TypedDict
@@ -9,6 +10,7 @@ import statsmodels.api as sm
 import statsmodels.formula.api as smf
 from scipy import stats
 from statsmodels.stats.multitest import multipletests
+from statsmodels.stats.oneway import anova_oneway
 
 from scripts.model_analysis import CONTROLS
 from scripts.model_robustness import AUDIO as MODEL_B_AUDIO
@@ -99,6 +101,23 @@ def run_anova(df: pd.DataFrame) -> None:
 
     cluster_p = float(test.pvalue)
 
+    # Bonus: Welch's ANOVA
+    welch = anova_oneway(
+        sessions["skip_rate"], sessions["context_type"], use_var="unequal"
+    )
+    welch_p = float(welch.pvalue)
+
+    print()
+    print("=== Welch's ANOVA ===")
+    print(f"F = {float(welch.statistic):.4f}, p = {welch_p:.6g}")
+
+    # Pairwise context comparisons (Bonferroni)
+    pairwise = clustered.t_test_pairwise("C(context_type)", method="bonferroni")
+    print()
+    print("=== Session-Clustered Pairwise Comparisons (Bonferroni) ===")
+    print(pairwise.result_frame.round(4).to_string())
+    pairwise.result_frame.to_csv(ASSETS / "anova_pairwise_clustered.csv")
+
     print()
     print("=== Session-Clustered Context Test ===")
     print(f"Wald p-value: {cluster_p:.6g}")
@@ -114,6 +133,7 @@ def run_anova(df: pd.DataFrame) -> None:
                 "anova_p": p_value,
                 "permutation_p": perm_p,
                 "session_clustered_p": cluster_p,
+                "welch_p": welch_p,
             }
         ]
     ).to_csv(ASSETS / "anova_tests.csv", index=False)
