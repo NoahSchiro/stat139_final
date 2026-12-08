@@ -1,3 +1,5 @@
+"""Examine Model B diagnostics, influential tracks, and residual behavior."""
+
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -5,8 +7,8 @@ import numpy as np
 import statsmodels.api as sm
 from scipy import stats
 
+from scripts.model_robustness import PREDICTORS, prepare_data
 from src.model import design
-from src.model_robustness import PREDICTORS, prepare_data
 
 ASSETS = Path("assets")
 

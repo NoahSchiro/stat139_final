@@ -1,3 +1,5 @@
+"""Evaluate alternative skip definitions, play thresholds, and bootstrap intervals."""
+
 from pathlib import Path
 
 import numpy as np
@@ -5,9 +7,9 @@ import pandas as pd
 import statsmodels.api as sm
 from statsmodels.regression.linear_model import RegressionResultsWrapper
 
+from scripts.model_analysis import CONTROLS
 from src.aggregate import AUDIO_FEATURES
 from src.model import design
-from src.model_analysis import CONTROLS
 
 ASSETS = Path("assets")
 
@@ -136,7 +138,7 @@ def main() -> None:
     weights = base["n_plays"].to_numpy()
 
     rng = np.random.default_rng(139)
-    n_boot = 300
+    n_boot = 1000
     estimates = []
 
     # Resample tracks with replacement

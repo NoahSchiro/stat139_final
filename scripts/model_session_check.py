@@ -1,3 +1,5 @@
+"""Check interaction inference using track- and session-clustered standard errors."""
+
 from pathlib import Path
 
 import numpy as np
@@ -5,7 +7,7 @@ import pandas as pd
 import statsmodels.formula.api as smf
 from statsmodels.stats.multitest import multipletests
 
-from src.model_interactions import AUDIO, CONTEXT, INTERACTIONS
+from scripts.model_interactions import AUDIO, CONTEXT, INTERACTIONS
 
 ASSETS = Path("assets")
 
