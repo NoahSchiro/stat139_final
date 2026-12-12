@@ -64,8 +64,8 @@
 
 Every day, millions of Spotify users decide in just a few seconds whether a song is
 worth their attention. In the Spotify listening data we analyze, about half of all plays
-end with the listener skipping the track almost immediately, which says a lot about
-listener satisfaction. Yet, we know surprisingly little about why some tracks get
+end with the listener skipping the track after only a brief listen, which says a lot
+about listener satisfaction. Yet, we know surprisingly little about why some tracks get
 skipped, and others hold our attention. Is it something about the music itself, such as
 its energy, tempo, mood, or length? Could it be more so about simply where the song is
 heard? The dataset paper @brost2019sessions and the skip prediction challenge
@@ -239,9 +239,12 @@ gradients are small but several are monotone. Skip rate rises with `duration` (f
 0.50 in the shortest decile to 0.56 in the longest), `speechiness`, `bounciness`,
 `beat_strength`, `dyn_range_mean`, and `danceability`, and falls slightly with
 `acousticness` and `organism`. `energy`, `tempo`, `valence`, `loudness`, and `liveness`
-show no trend. Two features have distributions that matter for modeling:
+show no trend. Three features have distributions that matter for modeling.
 `instrumentalness` is essentially zero for almost every track, and `flatness` and
-`loudness` are concentrated in narrow bands, so neither can carry much signal.
+`loudness` are concentrated in narrow bands. For `flatness` that leaves little room for
+a signal. `loudness` is different: despite its flat decile means here, it has a
+negative coefficient once the other features and the controls are held fixed, and that
+coefficient is borderline significant in the reduced model (@sec-reduced).
 
 #figure(
   placement: top,
@@ -457,7 +460,7 @@ The grouped tests agree. Timing matters in both models (Model B: $F_(2, 5375) = 
 FDR-adjusted HC3 $p < 0.001$), rhythm matters in the baseline ($F_(3, 5370) = 5.69$,
 adjusted $p = 0.043$), and mood does not (adjusted $p = 0.39$ in Model B).
 
-== Reduced model (Model B)
+== Reduced model (Model B) <sec-reduced>
 
 @tab-modelb and @fig-modelb show the Model B estimates in percentage points of skip
 rate per one-SD change. Two audio features have intervals that exclude zero under both
