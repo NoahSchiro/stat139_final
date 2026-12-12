@@ -22,7 +22,7 @@
     $p < 10^(-45)$), from 44% in catalog browsing to 54% on radio and charts, and the
     share of a track's plays on shuffle is the strongest single predictor.
     Feature-by-context interactions are jointly significant ($p = 2 times 10^(-5)$),
-    driven mainly by track duration, whose association with skipping is strongest in the
+    driven by track duration, whose association with skipping is strongest in the
     listener's own collection, but the evidence weakens once standard errors are
     clustered by session. The data are observational, so these are associations
     rather than causal effects.
@@ -64,31 +64,34 @@
 
 Every day, millions of Spotify users decide in just a few seconds whether a song is
 worth their attention. In the Spotify listening data we analyze, about half of all plays
-end with the listener skipping the track after only a brief listen, which says a lot
-about listener satisfaction. Yet we know little about why some tracks get skipped and
-others hold our attention. Is it something about the music itself, such as its energy,
-tempo, mood, or length? Or does it depend more on where the song is heard? The dataset
-paper @brost2019sessions and the skip prediction challenge @chang2019skip treated skips
-as a prediction target. We take an inferential approach instead and ask two questions:
-which audio characteristics are associated with how often a track is skipped, and does
-that association differ across listening contexts?
+end with the listener skipping the track almost immediately, which says a lot about
+listener satisfaction. Yet, we know surprisingly little about why some tracks get
+skipped, and others hold our attention. Is it something about the music itself, such as
+its energy, tempo, mood, or length? Could it be more so about simply where the song is
+heard? The dataset paper @brost2019sessions and the skip prediction challenge
+@chang2019skip treated skips as a prediction target. In contrast we take an inferential
+approach. We are specifically concerned with which audio characteristics are associated
+with how often a track is skipped and how that association differs across listening
+contexts.
 
 = Data and Exploratory Analysis
 
 == Source and cleaning
 
 Our source is a public mini sample of the Spotify Music Streaming Sessions Dataset
-@brost2019sessions, obtained from @mccue2021mini. It has two files: `log_mini.csv`
-records 167,880 plays in 10,000 sessions over 18 days, and `tf_mini.csv` describes the
-50,704 tracks. We join them on track ID, and every play finds its track. We define a
-_play_ as one row of the log (one track played once in one session), a
+@brost2019sessions, obtained from @mccue2021mini. In particular our data comes from two
+csv files. The `log_mini.csv` contains info about session plays, with 167,880 plays and
+10,000 sessions over 18 days. The `tf_mini.csv` file contains info about 50,704 tracks.
+They are joined into one dataframe on track ID matched by every play, totaling 167,880.
+We define a _play_ as one row of the log (one track played once in one session), a
 _track_ is a song, and the _listening context_ is where the play came from: the user's
 own collection, catalog browsing, an editorial playlist, a personalized playlist, radio,
 or charts.
 
-Cleaning (`src/clean.py`) flags tracks with impossible values: zero tempo (26 tracks),
-loudness at or below $-60$ dB (one track), or time signature 0 (28 tracks). These
-values are masked, and no rows are dropped.
+We clean our data in the file `src/clean.py`. Tracks with impossible values are
+flagged, such as having zero tempo (26 tracks), loudness at or below $-60$ dB (one
+track), or time signature 0 (28 tracks). No rows are dropped. 3,145 plays carry no skip
+flag.
 
 @tab-variables lists the variables that enter the analysis, grouped by their role in
 the model. Play-level summary statistics for every numeric variable are in Appendix A
@@ -136,9 +139,9 @@ Skip Prediction Challenge @chang2019skip. It splits the plays almost in half (86
 plays, 51.7%). Of the plays that are skipped at all, 65% are `skip_1`. Both `skip_1`
 and `skip_3` are kept for sensitivity analyses.
 
-The research question is about tracks, so the unit of analysis is the track, not the
-play. Most of the 50,704 tracks appear only once or twice, which is too few to estimate
-a skip rate, so we keep tracks with at least five plays: 5,397 tracks (10.6% of
+The unit of analysis is the track, not the play. Plays within a session are strongly
+dependent (@sec-play), and most of the 50,704 distinct tracks in the log appear only
+once or twice. We therefore keep tracks with at least five plays: 5,397 tracks (10.6% of
 tracks) account for 101,875 plays (60.7% of the data). Stricter thresholds of 10 and 20
 plays keep 2,233 and 920 tracks (48.6% and 38.3% of plays) and serve as sensitivity
 checks. Each qualifying track is collapsed to one row with its `skip_2` rate, its play
@@ -183,11 +186,9 @@ Plays are not independent. Within a session, skipping is strongly autocorrelated
 skip rate is 74.9% when the previous track was skipped and 28.0% when it was played
 through. Session position matters too. The opening track of a session is skipped 37.7%
 of the time, against 52.7% averaged over positions 2 to 20, which is consistent with
-listeners choosing their first track deliberately and then browsing. Aggregating to
-tracks reduces this dependence, because a track's plays mostly come from different
-sessions, but it does not remove it; we return to it with clustered standard errors
-in @sec-anova and the interaction analysis. The position effect is why mean session
-position is a control in the regression.
+listeners choosing their first track deliberately and then browsing. Both facts justify
+aggregating plays to tracks rather than modeling plays directly, and the position effect
+is why mean session position is a control in the regression.
 
 @tab-context shows the context effect that motivates our second research question. Plays
 from contexts the listener chose deliberately, personalized playlists and catalog
@@ -238,8 +239,9 @@ gradients are small but several are monotone. Skip rate rises with `duration` (f
 0.50 in the shortest decile to 0.56 in the longest), `speechiness`, `bounciness`,
 `beat_strength`, `dyn_range_mean`, and `danceability`, and falls slightly with
 `acousticness` and `organism`. `energy`, `tempo`, `valence`, `loudness`, and `liveness`
-show no trend. `instrumentalness` is zero for most tracks, so any estimate for it rests
-on a small tail of instrumental tracks.
+show no trend. Two features have distributions that matter for modeling:
+`instrumentalness` is essentially zero for almost every track, and `flatness` and
+`loudness` are concentrated in narrow bands, so neither can carry much signal.
 
 #figure(
   placement: top,
@@ -253,9 +255,10 @@ on a small tail of instrumental tracks.
 @fig-track-corr quantifies this. No single feature has a strong correlation with
 track skip rate (all $|r| < 0.09$). The largest are `dyn_range_mean` ($r = +0.087$),
 `bounciness` and `speechiness` ($+0.081$), `duration` ($+0.068$), `beat_strength`
-($+0.066$), and `acousticness` ($-0.054$), so no feature on its own explains even one
-percent of the variance in skip rate. The first research question is about the features
-as a group, so we test it with a nested F-test on the whole block.
+($+0.066$), and `acousticness` ($-0.054$). No feature on its own explains more than
+one percent of the variance in skip rate. Any association will have to come from the
+features jointly, which is why the main hypothesis is tested with a nested F-test on
+the whole block rather than feature by feature.
 
 The right panel of @fig-track-corr shows the multicollinearity among the features.
 `bounciness`, `beat_strength`, `dyn_range_mean`, and `danceability` have pairwise
