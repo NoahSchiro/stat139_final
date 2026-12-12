@@ -40,7 +40,9 @@ def model_b_table(tracks: pd.DataFrame) -> pd.DataFrame:
     for _ in range(1000):
         idx = rng.integers(0, len(tracks), len(tracks))
         sw = np.sqrt(wa[idx])
-        draws.append(np.linalg.lstsq(xa[idx] * sw[:, None], ya[idx] * sw, rcond=None)[0])
+        draws.append(
+            np.linalg.lstsq(xa[idx] * sw[:, None], ya[idx] * sw, rcond=None)[0]
+        )
     boot = np.asarray(draws)
 
     table = pd.DataFrame(
@@ -67,15 +69,24 @@ def plot_model_b(table: pd.DataFrame) -> None:
     pos = np.arange(len(t))
     colors = ["C3" if f in AUDIO else "C0" for f in t.index]
     fig, ax = plt.subplots(figsize=(7, 7))
-    ax.hlines(pos + 0.18, t["boot_lo"] * 100, t["boot_hi"] * 100, colors=colors,
-              lw=1, alpha=0.6)
+    ax.hlines(
+        pos + 0.18,
+        t["boot_lo"] * 100,
+        t["boot_hi"] * 100,
+        colors=colors,
+        lw=1,
+        alpha=0.6,
+    )
     ax.hlines(pos, t["hc3_lo"] * 100, t["hc3_hi"] * 100, colors=colors, lw=2.5)
     ax.scatter(t["coef"] * 100, pos, c=colors, zorder=3, s=22)
     ax.set_yticks(pos, t.index)
     ax.axvline(0, color="gray", lw=0.8)
     ax.set_xlabel("change in skip rate per 1 SD (percentage points)")
-    ax.set_title("Model B: red = audio features, blue = controls\n"
-                 "thick = HC3 95% CI, thin = bootstrap 95% CI", fontsize=10)
+    ax.set_title(
+        "Model B: red = audio features, blue = controls\n"
+        "thick = HC3 95% CI, thin = bootstrap 95% CI",
+        fontsize=10,
+    )
     save_fig(fig, "model_b_coefficients")
 
 
@@ -101,9 +112,14 @@ def main() -> None:
     firsts = raw.groupby("track_id_clean")[extra].first()
     tracks_full = tracks_full.join(firsts)
 
-    def wls(cols: tuple[str, ...]) -> sm.regression.linear_model.RegressionResultsWrapper:
-        return sm.WLS(tracks_full["skip_2_rate"], design(tracks_full, cols),
-                      weights=tracks_full["n_plays"]).fit()
+    def wls(
+        cols: tuple[str, ...],
+    ) -> sm.regression.linear_model.RegressionResultsWrapper:
+        return sm.WLS(
+            tracks_full["skip_2_rate"],
+            design(tracks_full, cols),
+            weights=tracks_full["n_plays"],
+        ).fit()
 
     controls = wls(CONTROLS)
     model_b = wls(PREDICTORS)
@@ -112,36 +128,53 @@ def main() -> None:
     f2, p2, d2 = full.compare_f_test(model_b)
     f3, p3, d3 = full.compare_f_test(controls)
     print()
-    print(f"R2 controls {controls.rsquared:.4f}, Model B {model_b.rsquared:.4f} "
-          f"(adj {model_b.rsquared_adj:.4f}), full {full.rsquared:.4f}")
-    print(f"Model B audio block: F({int(d1)}, {int(model_b.df_resid)}) = {f1:.3f}, "
-          f"p = {p1:.3g}")
-    print(f"Dropped five features: F({int(d2)}, {int(full.df_resid)}) = {f2:.3f}, "
-          f"p = {p2:.3g}, delta R2 = {full.rsquared - model_b.rsquared:.4f}")
-    print(f"Full audio block: F({int(d3)}, {int(full.df_resid)}) = {f3:.3f}, p = {p3:.3g}")
+    print(
+        f"R2 controls {controls.rsquared:.4f}, Model B {model_b.rsquared:.4f} "
+        f"(adj {model_b.rsquared_adj:.4f}), full {full.rsquared:.4f}"
+    )
+    print(
+        f"Model B audio block: F({int(d1)}, {int(model_b.df_resid)}) = {f1:.3f}, "
+        f"p = {p1:.3g}"
+    )
+    print(
+        f"Dropped five features: F({int(d2)}, {int(full.df_resid)}) = {f2:.3f}, "
+        f"p = {p2:.3g}, delta R2 = {full.rsquared - model_b.rsquared:.4f}"
+    )
+    print(
+        f"Full audio block: F({int(d3)}, {int(full.df_resid)}) = {f3:.3f}, p = {p3:.3g}"
+    )
 
     # HC3 Wald test of the Model B audio block
-    robust = sm.WLS(tracks["skip_2_rate"], design(tracks, PREDICTORS),
-                    weights=tracks["n_plays"]).fit(cov_type="HC3")
+    robust = sm.WLS(
+        tracks["skip_2_rate"], design(tracks, PREDICTORS), weights=tracks["n_plays"]
+    ).fit(cov_type="HC3")
     idx = [robust.params.index.get_loc(c) for c in AUDIO]
     wald = robust.wald_test(np.eye(len(robust.params))[idx], scalar=True)
-    print(f"Model B audio block, HC3 Wald: stat = {float(wald.statistic):.3f}, "
-          f"p = {float(wald.pvalue):.3g}")
+    print(
+        f"Model B audio block, HC3 Wald: stat = {float(wald.statistic):.3f}, "
+        f"p = {float(wald.pvalue):.3g}"
+    )
 
     # ANOVA degrees of freedom and eta squared
     df = raw.copy()
     df["skip_2"] = df["skip_2"].astype(int)
     s = df.groupby(["session_id", "context_type"], as_index=False).agg(
-        skip_rate=("skip_2", "mean"), n_plays=("skip_2", "size"))
+        skip_rate=("skip_2", "mean"), n_plays=("skip_2", "size")
+    )
     s = s[s["n_plays"] >= 3]
     grand = s["skip_rate"].mean()
-    ssb = s.groupby("context_type")["skip_rate"].apply(
-        lambda g: len(g) * (g.mean() - grand) ** 2).sum()
+    ssb = (
+        s.groupby("context_type")["skip_rate"]
+        .apply(lambda g: len(g) * (g.mean() - grand) ** 2)
+        .sum()
+    )
     sst = ((s["skip_rate"] - grand) ** 2).sum()
     k, n = s["context_type"].nunique(), len(s)
     print()
-    print(f"ANOVA: {n} obs, {s['session_id'].nunique()} sessions, "
-          f"df = ({k - 1}, {n - k}), eta^2 = {ssb / sst:.4f}")
+    print(
+        f"ANOVA: {n} obs, {s['session_id'].nunique()} sessions, "
+        f"df = ({k - 1}, {n - k}), eta^2 = {ssb / sst:.4f}"
+    )
 
 
 if __name__ == "__main__":
