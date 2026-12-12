@@ -29,7 +29,7 @@
   ],
   authors: (
     (name: "Elaine Zhang", organization: [Harvard University], location: [Cambridge, MA]),
-    (name: "Franco Valencia", organization: [Harvard University], location: [Cambridge, MA]),
+    (name: "Franco Miguel Valencia", organization: [Harvard University], location: [Cambridge, MA]),
     (name: "Gabriel Gonzalez", organization: [Harvard University], location: [Cambridge, MA]),
     (name: "Noah Schiro", organization: [Harvard University], location: [Cambridge, MA]),
     (name: "Debra Ritter", organization: [Harvard University], location: [Cambridge, MA]),
