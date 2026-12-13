@@ -60,19 +60,20 @@
   row => row.map(cell => [#cell])
 ).flatten()
 
+
 = Introduction and Motivation
 
 Every day, millions of Spotify users decide in just a few seconds whether a song is
 worth their attention. In the Spotify listening data we analyze, about half of all plays
-end with the listener skipping the track after only a brief listen, which says a lot
-about listener satisfaction. Yet, we know surprisingly little about why some tracks get
-skipped, and others hold our attention. Is it something about the music itself, such as
-its energy, tempo, mood, or length? Could it be more so about simply where the song is
-heard? The dataset paper @brost2019sessions and the skip prediction challenge
-@chang2019skip treated skips as a prediction target. In contrast we take an inferential
+end with the listener skipping the track after only a brief listen.  Is it something about the music itself, such as
+its energy, tempo, mood, or length? Could it be moreso about in what context the song is
+heard--whether it was encountered as listener’s own collection, a playlist, or radio? The dataset paper @brost2019sessions and associated skip prediction challenge
+@chang2019skip treated skips as a prediction target. In contrast, we take an inferential
 approach. We are specifically concerned with which audio characteristics are associated
 with how often a track is skipped and how that association differs across listening
 contexts.
+
+We ask two questions: (1) Are audio features jointly associated with track skip rates after adjusting for popularity, release year, and listening context? (2) Do these associations differ across listening contexts? We first compare overall skip rates across contexts, then estimate adjusted audio-feature associations and feature-by-context interactions.
 
 = Data and Exploratory Analysis
 
@@ -186,9 +187,7 @@ Plays are not independent. Within a session, skipping is strongly autocorrelated
 skip rate is 74.9% when the previous track was skipped and 28.0% when it was played
 through. Session position matters too. The opening track of a session is skipped 37.7%
 of the time, against 52.7% averaged over positions 2 to 20, which is consistent with
-listeners choosing their first track deliberately and then browsing. Both facts justify
-aggregating plays to tracks rather than modeling plays directly, and the position effect
-is why mean session position is a control in the regression.
+listeners choosing their first track deliberately and then browsing. We aggregate plays to tracks because our primary question concerns differences in track-level skip rates. Repeated plays provide an estimate of each track’s skip rate, although tracks observed in the same sessions may remain dependent.
 
 @tab-context shows the context effect that motivates our second research question. Plays
 from contexts the listener chose deliberately, personalized playlists and catalog
@@ -285,149 +284,86 @@ reduces the set before any coefficient is read.
 
 == Baseline weighted least squares
 
-We model the skip rate of track $i$ as
+We model each track's skip rate as follows:
 
-$ "skip rate"_i = beta_0 + bold(x)_i^top bold(beta)_"audio" + bold(z)_i^top bold(gamma) + epsilon_i, quad "Var"(epsilon_i) = sigma^2 \/ n_i, $
+$ "skip rate"_i = beta_0 + bold(x)_i^top bold(beta)_"audio" + bold(z)_i^top bold(gamma) + epsilon_i $
 
-where $bold(x)_i$ holds the sixteen audio features, $bold(z)_i$ the ten controls in
-@tab-variables, and $n_i$ the track's play count. All predictors are standardized, so
-each coefficient is the change in skip rate per one-SD change in that predictor, holding
-the others fixed. The user's own collection is the omitted context, because the six
-context shares sum to one.
+$ quad "Var"(epsilon_i) = sigma^2 \/ n_i $
 
-We fit the model by weighted least squares (WLS) with weights $n_i$. A skip rate is the
-average of $n_i$ yes/no outcomes, so if all plays of a track share a skip probability
-$p_i$, its variance is $p_i (1 - p_i) \/ n_i$. For $p_i$ between 0.35 and 0.65,
-$p_i (1 - p_i)$ stays between 0.227 and 0.25, so the variance is roughly proportional
-to $1 \/ n_i$, which is what the weights assume (see also the right panel of
-@fig-track-rate). A linear model for a proportion can predict outside $[0, 1]$, but
-every fitted value here lies between 0.36 and 0.69. A logistic model is reported as a
-check in Appendix E.
+Here, $bold(x)_i$ contains the sixteen audio features, $bold(z)_i$ contains the ten controls in @tab-variables, and $n_i$ is the track's play count. We standardize all predictors, so coefficients represent the change in skip rate associated with a one-SD increase in a predictor, holding the other predictors fixed. We use the user's own collection as the reference category and include the other five context shares as predictors.
 
-The first research question is tested with a nested F-test of the full model against
-the controls-only model, with the null hypothesis that all sixteen audio coefficients
-are zero (`src/model.py`).
+We fit the model using WLS with weights $n_i$. If we model each play of track $i$ as an independent Bernoulli trial with skip rate $p_i$, a track's observed skip rate (sample mean) has variance $p_i (1 - p_i) \/ n_i$. For probabilities between 0.35 and 0.65, $p_i (1 - p_i)$ ranges from approximately 0.227 to 0.25, so the variance is roughly proportional to to $1 \/ n_i$, which satisfies the weight assumption of WLS. Tracks with more plays have more precisely estimated skip rates, which motivates giving them greater weight (@fig-track-rate). Because play count may not fully capture differences in variability across tracks, we also report HC3 standard errors and bootstrap confidence intervals.
+
+A linear model can predict skip rates below zero or above one, although
+all fitted values here lie between 0.36 and 0.69. We also fit a logistic
+model, which constrains fitted probabilities to $[0, 1]$, to check whether
+our conclusions depend on using a linear model.
+
+We test the first research question by comparing the full model with all 16 features with a controls-only model using a nested F-test. The null hypothesis $H_0$ is that all sixteen audio coefficients are zero; no audio feature is associated with skip rate @null.
+
+$ H_0: bold(beta)_"audio" = bold(0) "(none associated)" $ <null>
+$ H_A: bold(beta)_"audio" != bold(0) "(at least one associated)" $
 
 == Feature reduction <sec-reduction>
 
-The baseline answers the joint question, but its individual coefficients are unstable.
-Several features measure nearly the same thing (@fig-track-corr), and their variance
-inflation factors (VIFs) are far above the usual cutoff of 5 to 10: `bounciness` 78,
-`organism` 60, `beat_strength` 37, `mechanism` 33, `dyn_range_mean` 22, `acousticness`
-17, and `danceability` 7 (Appendix B). A VIF of 78 means the coefficient's variance is
-78 times what it would be if the feature were uncorrelated with the other predictors.
+The baseline model tests the audio features jointly, but multicollinearity limits the precision of individual coefficient estimates. Several VIFs are high, including 78 for `bounciness`, 60 for `organism`, 37 for `beat_strength`, and 33 for `mechanism`. Appendix B reports the full data. Under standard linear-model assumptions, a VIF of 78 indicates that collinearity inflates the coefficient's variance by a factor of 78 compared to an uncorrelated predictor.
 
-We reduced the set with two rules. First, we dropped `mechanism` and `organism`, which
-Spotify does not document and which are nearly mirror images ($r = -0.88$). Second, we
-kept one of the four rhythm features (`bounciness`, `beat_strength`, `dyn_range_mean`,
-`danceability`; pairwise $r$ from 0.79 to 0.96). This gives four candidate models, A to
-D, that differ only in the rhythm feature kept (`scripts/model_comparison.py`;
-@tab-specs in Appendix C). All four fit almost equally well ($R^2$ from 0.0824 to
-0.0832) and have a largest VIF of about 4.4. We chose Model B, which keeps
-`bounciness`, because it has the highest adjusted $R^2$ (0.0796) and the lowest AIC
-($-3373.6$). Model D (`dyn_range_mean`) is practically tied, with AIC $-3373.5$ and an
-almost identical rhythm coefficient, so the choice between them makes little
-difference. Model B has eleven audio features (`acousticness`, `bounciness`, `energy`,
-`flatness`, `instrumentalness`, `liveness`, `loudness`, `speechiness`, `tempo`,
-`valence`, `duration`) and the same ten controls.
+Our results motivate feature engineering. We reduced the predictor set in two steps. First, we excluded `mechanism` and `organism` because their definitions are undocumented by Spotify, and they are strongly negatively correlated. Second, we retained only one of the four highly correlated rhythm features. We compared four candidate models that differed only in the rhythm feature retained (@tab-specs).
 
-The reduction has a cost. Adding the five dropped features back still improves the fit
-($F_(5, 5370) = 8.45$, $p = 6 times 10^(-8)$, $Delta R^2 = 0.007$). We accept this
-because Model B's coefficients can be read, and it keeps about three quarters of the
-audio features' contribution to $R^2$ (0.020 of 0.027).
+All four candidate models had nearly identical fit and maximum VIFs of about 4.4. We selected Model B, which retains `bounciness`, because it had the lowest AIC ($-3373.6$) and highest adjusted $R^2$ $(0.0796)$. The model that kept `dyn_range_mean` instead of `bounciness` was effectively tied in AIC and an almost identical rhythm coefficient, so the choice between them makes little difference. Model B contains eleven audio features (`acousticness`, `bounciness`, `energy`, `flatness`, `instrumentalness`, `liveness`, `loudness`, `speechiness`, `tempo`, `valence`, and `duration`) and the original ten controls.
 
-*Inference for Model B.* The weights assume that a track's variance shrinks in
-proportion to $1 \/ n_i$. If tracks with the same features still differ in their true
-skip probability, part of the variance does not shrink with $n_i$. Heavily played tracks
-then get too much weight, and the classical standard errors are too small. The
-logistic model in Appendix E finds a dispersion of 1.32, which points to this kind of
-extra variation. We therefore report heteroskedasticity-consistent (HC3) standard errors
-@mackinnon1985hc, which remain valid when the variance differs from what the weights
-assume. As a check that uses no variance formula, we also computed percentile bootstrap
-intervals from 1,000 resamples of tracks (seed 139; `scripts/model_robustness.py`).
+Adding the five excluded features back improves fit ($F_(5, 5370) = 8.45$, $p = 6 times 10^(-8)$), but increases $R^2$ by only 0.007. We retained Model B because it reduces multicollinearity while preserving approximately three quarters of the audio features' contribution to $R^2$ $(0.020 "of" 0.027)$.
 
-*Grouped tests.* To see which kinds of features matter, we tested three families with
-nested F-tests and HC3 Wald tests: mood (`valence`, `energy`, and in the baseline
-`danceability`), timing (`tempo`, `duration`), and rhythm (`beat_strength`,
-`bounciness`, `dyn_range_mean`; baseline only). The p-values within each model are
-adjusted with the Benjamini--Hochberg false discovery rate (FDR) procedure
-@benjamini1995fdr.
+*Inference for Model B.* The WLS variance assumption may be inadequate if tracks with similar predictors still differ in their true underlying skip probabilities. In that case, total variance includes a component that does not shrink as play count $n_i$ increases. Consequently, weights strictly proportional to $n_i$ may place excessive emphasis on frequently played tracks, and the classical standard errors may be too small. The logistic model's Pearson dispersion of 1.32 is consistent with extra-binomial variation.
+
+We therefore report HC3 (robust) standard errors @mackinnon1985hc and percentile bootstrap intervals from 1,000 track-level resamples using seed 139. HC3 accounts for heteroskedasticity, while the bootstrap provides a non-parametric check on the sampling variability across tracks. However, neither procedure accounts for potential dependence among tracks played within the same listening session.
+
+*Grouped tests.* We also test groups of related audio features using nested F-tests and HC3 Wald tests. These groups comprise mood (`valence`, `energy`, and, in the baseline, `danceability`), timing (`tempo`, `duration`), and rhythm (`beat_strength`, `bounciness`, `dyn_range_mean`, in the baseline only). To account for multiple comparisons, we adjust the group-test p-values within each model using the Benjamini--Hochberg false discovery rate (FDR) procedure, which controls the expected proportion of false positives among significant findings @benjamini1995fdr. We use this because our tests are exploratory, and family-wise error rate methods, such as Bonferroni correction, would be overly conservative across many tests.
+
+== Alternative models <sec-moremodels>
+
+We used two additional approaches to assess the WLS results. First, we fit a quasi-binomial logistic regression to each track's skip and non-skip counts using the same predictors as Model B. This checks whether the estimated associations depend on modeling skip rate as a linear function of the predictors.
+
+Second, we fit ridge and lasso regressions @tibshirani1996lasso using all sixteen audio features. To keep the track and context controls in the model without penalizing them, we first regressed the outcome and each audio feature on the controls (weighted by plays) and fit the penalized models to the residuals. We selected penalties using ten-fold cross-validation. These models assess how regularization changes the coefficients and whether the audio features improve out-of-sample prediction beyond the controls. Appendix E reports the full comparisons.
 
 == Context comparison <sec-anova>
 
-To compare contexts we use one observation per session and context: the skip rate of
-the session's plays in that context, for pairs with at least three plays. This gives
-11,556 observations from 10,000 sessions, which we compare with a one-way ANOVA.
+We compare listening contexts using the skip rate for each session--context pair with at least three plays. This produces 11,556 observations, which we analyze using a one-way ANOVA.
 
-We check each ANOVA assumption. The group SDs are similar (0.26 to 0.30), but the group
-sizes are very unbalanced (163 to 4,329), which makes the classical F-test sensitive to
-unequal variances, so we also report Welch's ANOVA @welch1951anova. The outcome is a
-lumpy proportion (with three plays it can only be 0, 1/3, 2/3, or 1), so we add a
-permutation test that shuffles the context labels 2,000 times (seed 139) and does not
-rely on normality. Finally, one session can contribute up to six observations, so we
-refit the ANOVA as a regression on context indicators with session-clustered standard
-errors and test all context effects with a Wald test (`scripts/proposal_tests.py`).
+We assess whether the data suits the ANOVA assumptions in several ways. Group SDs are similar, ranging from 0.26 to 0.30, but unequal sample sizes can increase sensitivity to heteroscedasticity. We therefore also report the results from Welch's ANOVA @welch1951anova. Because pairs with few plays can take on only a limited set of discrete skip-rate values (e.g., 0, 1/3, 2/3, or 1 for three plays), the distribution is far from normal. We therefore also ran a permutation test, which does not assume normality, by shuffling the context labels 2,000 times (seed 139).
 
-For pairwise comparisons we test all 15 pairs in the same clustered regression with a
-Bonferroni correction. We used Bonferroni rather than Tukey's HSD because Tukey assumes
-independent observations, while Bonferroni works directly with the clustered tests.
+A session can contribute observations to multiple contexts. To account for this dependence, we also fit a regression on context indicators and test their joint association using a Wald test with session-clustered standard errors. The unclustered ANOVA and permutation results serve as supplementary comparisons.
+
+We tested all 15 pairwise differences across contexts with the clustered regression model using a shared session-clustered covariance matrix. The p-values were adjusted via Bonferroni correction to account for multiple comparisons.
 
 == Feature-by-context interactions
 
-The second research question needs skip rates for the same track in different
-contexts, so we split each track's plays by context. This gives 14,727 track--context
-cells covering the same 5,397 tracks and 101,875 plays. For each cell we compute the
-skip rate, the shares of plays on shuffle and by premium users, and the mean session
-position. We fit a WLS model, weighted by the cell's play count, with the Model B audio
-features, the two track controls, the three cell-level controls, context indicators
-(reference: the user's collection), and context interactions for four features
-(`scripts/model_interactions.py`).
+To assess whether audio-feature associations vary by context, we calculate skip rates separately for each track--context combination. This gives 14,727 cells covering 5,397 tracks and 101,875 plays. For each cell, we calculate the skip rate, shuffle share, premium-user share, and mean session position.
 
-Each feature adds five interaction terms, so we limited the test to four: `duration`
-and `speechiness`, which have the clearest main effects in Model B; `bounciness`, the
-retained rhythm feature; and `energy`, the only mood feature significant in the
-baseline. This gives 20 interaction terms.
+We fit a WLS model weighted by cell play count:
 
-A track appears in up to six cells, so the primary analysis clusters standard errors by
-track. We test the 20 terms jointly with a Wald test, then each feature's five terms,
-and then each term on its own, with the Benjamini--Hochberg correction at the feature
-and term levels. For interpretation we report each feature's slope within each context
-(main effect plus interaction).
+$ y_(i c) = & beta_0 + bold(x)_i^top bold(beta) + bold(z)_(i c)^top bold(gamma) + alpha_c \
+  & + sum_(j in S) delta_(j c) x_(i j) + epsilon_(i c) $
+  
+  where $y_(i c)$ is the skip rate of track $i$ in context $c$, $bold(x)_i$ contains Model B's audio features, $bold(z)_(i c)$ the track and cell-level controls, and $alpha_c$ the context effects. $S$ is the set of four features that interact with context, and $"Var"(epsilon_(i c)) = sigma^2 \/ n_(i c)$. With the user's collection as the reference category ($alpha_c = delta_(j c) = 0$), the slope of feature $j$ in context $c$ is $beta_j + delta_(j c)$.
 
-Plays in the same session are also dependent (@sec-play), but a cell mixes plays from
-many sessions, so session clustering is impossible at the cell level. As a stricter
-check, we refit the model at the play level as a linear probability model (101,875
-plays from 8,964 sessions) with standard errors clustered by both track and session
-@cameron2011multiway (`scripts/model_session_check.py`). This check is repeated for
-`skip_1` and `skip_3`, and the cell model is also refit on cells with at least three or
-five plays.
+We examine duration and speechiness because they have the clearest associations in Model B, bounciness because it is the retained rhythm feature, and energy because it is significant in the baseline model. Each feature contributes five interaction terms, giving twenty terms in total.
+
+Because tracks appear in multiple cells, we cluster standard errors by track. We test all twenty terms jointly, each feature's five terms jointly, and individual terms. We apply the Benjamini--Hochberg correction separately to the feature-level and individual-term tests. For interpretation, we report the estimated slope of each feature within each context.
+
+Cells combine plays from multiple sessions, so the cell model cannot be clustered by session. We therefore also fit a play-level linear probability model with standard errors clustered by both track and session @cameron2011multiway. This analysis includes 101,875 plays across 8,964 sessions. We repeat it for `skip_1` and `skip_3` and assess the cell model using minimum cell sizes of three and five plays.
+
 
 == Robustness and sensitivity <sec-robustness>
 
-We refit Model B with `skip_1` and `skip_3` as outcomes and with minimum play counts of
-10 and 20 (`scripts/model_robustness.py`), and after dropping the 3,145 unflagged plays
-(`scripts/final_sensitivity.py`). We examine residual plots, a QQ plot, Cook's distance,
-and VIFs, and refit without the most influential track (`scripts/model_final.py`).
-Appendix E reports three alternative models: a quasi-binomial logistic regression on
-skip counts (`scripts/model_logistic.py`, `scripts/wls_logistic_comparison.py`); lasso
-and ridge regressions @tibshirani1996lasso with the penalty chosen by 10-fold
-cross-validation (`scripts/model_regularized.py`); and Model B with one squared term
-added at a time (`scripts/non_linearity.py`).
-
-All analyses use Python with pandas, statsmodels @seabold2010statsmodels, SciPy, and
-scikit-learn. Numbers the scripts above do not print (the Model B interval table, exact
-F-tests, and the ANOVA effect size) come from `scripts/paper_numbers.py`.
+We refit Model B using `skip_1` and `skip_3`, minimum track play counts of ten and twenty, and a sample excluding the 3,145 unflagged plays. We examine residual plots, a QQ plot, Cook's distance, and VIFs, and refit the model without the most influential track. To assess non-linear relationships, we add one polynomial audio-feature term at a time and adjust the resulting p-values for multiple testing.
 
 = Results
 
-== Audio features add explanatory power
+== Audio features add explanatory power and are significant
 
-@tab-fit summarizes the main test. Adding the sixteen audio features raises $R^2$ from
-0.063 to 0.090, and the nested F-test rejects the null that none of them is associated
-with skip rate ($F_(16, 5370) = 9.96$, $p = 2.9 times 10^(-25)$). Model B's eleven
-features give the same answer, with or without robust standard errors. The association
-is real but small: the audio features add 2.7 percentage points of $R^2$, and the full
-model explains only about 9% of the variation in track skip rates.
+Adding the sixteen audio features increases $R^2$ from 0.063 to 0.090 (@tab-fit). The nested F-test rejects the null hypothesis that all audio coefficients are zero ($F_(16, 5370) = 9.96$, $p = 2.9 times 10^(-25)$). Model B's eleven audio features are also jointly significant under both the classical F-test and the HC3 Wald test. However, the increase in explained variation is small. The full model explains approximately 9% of the weighted variation in track skip rates, compared with 6.3% for the controls alone.
+
 
 #figure(
   table(
@@ -448,30 +384,16 @@ model explains only about 9% of the variation in track skip rates.
     audio features to the controls-only model.],
 ) <tab-fit>
 
-In the baseline, `duration` ($+0.010$ per SD), `loudness` ($-0.011$), `acousticness`
-($-0.021$), and `energy` ($+0.008$) are individually significant (@tab-baseline in
-Appendix B). The two largest audio coefficients, `bounciness` ($+0.056$) and
-`beat_strength` ($-0.042$), have opposite signs and much larger standard errors than
-the rest. Two features this highly correlated are unlikely to have opposite effects;
-this is the pattern collinearity produces, and it is why we read coefficients only from
-Model B.
+In the baseline model, `duration`, `loudness`, `acousticness`, and `energy` are individually significant using classical standard errors (@tab-baseline). Bounciness and beat strength have large, opposing coefficients, but their strong correlation makes these estimates difficult to interpret separately. We therefore focus on Model B when interpreting individual associations.
 
-The grouped tests agree. Timing matters in both models (Model B: $F_(2, 5375) = 14.4$,
-FDR-adjusted HC3 $p < 0.001$), rhythm matters in the baseline ($F_(3, 5370) = 5.69$,
-adjusted $p = 0.043$), and mood does not (adjusted $p = 0.39$ in Model B).
+The grouped tests provide evidence of an association for timing features (tempo and duration) in both the baseline model and Model B. In Model B, the timing test gives $F_(2, 5375) = 14.4$, with an FDR-adjusted HC3 p-value below 0.001. Rhythm features are jointly significant in the baseline model after adjustment ($p = 0.043$), while the mood test is not significant in either model ($p = 0.36$ and $0.39$).
 
 == Reduced model (Model B) <sec-reduced>
 
-@tab-modelb and @fig-modelb show the Model B estimates in percentage points of skip
-rate per one-SD change. Two audio features have intervals that exclude zero under both
-HC3 and the bootstrap. A track about a minute longer than average (one SD of `duration`
-is 57 seconds) is skipped 1.1 percentage points more often (HC3 95% CI 0.6 to 1.7), and
-a track one SD higher in `speechiness` (0.13 on a 0-to-1 scale) is also skipped 1.1
-points more often (0.4 to 1.9). `loudness` is borderline: louder tracks are skipped 1.0
-point less per SD (2.8 dB), but the HC3 interval just reaches zero ($p = 0.055$).
-Loudness showed no marginal trend in the EDA, so this is a partial effect: it appears
-only once correlated features such as `energy` are held fixed. The other eight audio
-features have intervals that include zero.
+Duration and speechiness have positive coefficients with both heteroskedasticity-consistent (HC3) and bootstrap confidence intervals excluding zero (@tab-modelb, @fig-modelb). Holding all other predictors constant, a one-SD increase in duration (57 seconds) is associated with a 1.1-percentage-point increase in skip rate (HC3 95% CI 0.6--1.7). Similarly, a one-SD increase in speechiness, equivalent to 0.13 on its 0--1 scale, is also associated with a 1.1-point increase (95% CI 0.4--1.9).
+
+The loudness coefficient is negative. A one-SD increase of 2.8 dB is associated with a 1.0-percentage-point decrease in skip rate, although the HC3 interval includes zero ($p = 0.055$). This adjusted association differs from the weak marginal pattern in the EDA. The remaining eight audio features have confidence intervals that include zero, so the data is consistent with no association for these features.
+
 
 #figure(
   table(
@@ -502,39 +424,29 @@ features have intervals that include zero.
     classical standard errors, is @tab-modelb-full in Appendix C.],
 ) <tab-modelb>
 
+
+
 #fig(
   "model_b_coefficients.png",
   [Model B coefficients with HC3 (thick) and bootstrap (thin) 95% intervals, in
     percentage points per 1 SD. Red: audio features; blue: controls.],
 ) <fig-modelb>
 
-The choice of standard error matters. With classical WLS standard errors,
-`acousticness`, `bounciness`, and `loudness` would also be significant at 5%
-(@tab-modelb-full). For the audio features, the HC3 standard errors are 1.3 to 2.5 times
-larger, and the bootstrap intervals almost match the HC3 ones. That two different
-methods agree suggests the classical standard errors are too small, so we treat only
-`duration` and `speechiness` as clearly supported.
+Inference for several features depends on the standard-error estimator. Acousticness, bounciness, and loudness are significant at the 5% level with classical WLS standard errors, but not with HC3 standard errors (@tab-modelb-full). For the audio features, HC3 standard errors are 1.3 to 2.5 times larger than the classical estimates. The bootstrap intervals are similar to the HC3 intervals, so when interpreting the results, we should exercise greater caution.
 
-The controls have larger effects than any audio feature. A track with a one-SD higher
-share of shuffle plays (24 percentage points) is skipped 3.1 points more often; a track
-typically played about two positions later in a session, 1.9 points more; and a higher
-radio share adds 1.6 points. Higher premium and chart shares go with slightly lower skip
-rates. The chart coefficient compares tracks with the same shares of the other contexts,
-which is a different comparison from the raw rates in @tab-context, and only 1.5% of
-plays come from charts, so we do not interpret it further. Popularity and release year
-are not significant; popularity barely varies (median 99.99, IQR 0.085), so the model
-has little to work with.
+Several context controls have larger standardized coefficients than the audio features. A one-SD increase in shuffle share (24 percentage points) is associated with a 3.1-percentage-point increase in skip rate, compared to 1.9 and 1.6 percentage points for mean session position and radio share, respectively. In contrast, premium-user share and chart share show negative associations. Because context shares sum to one, the chart coefficient represents an increase in chart share accompanied by a decrease in the omitted collection share, holding the other included predictors fixed. However, because only 1.5% of plays originate from charts, we interpret this estimate cautiously. Finally, neither popularity nor release year is statistically significant ($p = 0.39$ and $0.11$). For popularity, limited variation (median = 99.99, IQR = 0.085) makes its effect difficult to assess.
+
+
+== Comparison with logistic and regularized regression
+
+The quasi-binomial logistic model closely agrees with WLS. All 21 coefficients have the same sign, and their approximate rate-scale equivalents differ from the WLS estimates by at most 0.03 percentage points. Duration and speechiness remain positively associated with skipping, with odds ratios of 1.047 per SD. The loudness estimate is also similar, although its robust p-value is 0.044 in the logistic model and 0.055 in WLS. The audio features remain jointly significant under a robust Wald test ($chi^2_11 = 72.1$, $p = 5 times 10^(-11)$).
+
+Ridge and lasso substantially shrink several large coefficients from the full WLS model. While `duration` and `speechiness` remain among the largest lasso coefficients at the minimum-error penalty, the cross-validation curve is nearly flat. Applying the one-standard-error rule, a popular model selection heuristic, selects a model with all audio coefficients set to zero, retaining only the contribution of the controls. These results are consistent with the small increase in $R^2$ and suggest limited predictive improvement from the inclusion of audio features. Appendix E provides the full comparisons (@tab-logistic, @tab-regularized).
 
 == Skip rates differ by listening context
 
-@tab-anova lists the session-level skip rates by context. They differ slightly from the
-play-level rates in @tab-context because each session counts once, however many plays
-it has. The six means differ far more than chance would allow
-($F_(5, 11550) = 44.7$, $p = 8 times 10^(-46)$), and every check agrees: Welch's ANOVA
-gives $F = 45.1$ ($p = 4 times 10^(-42)$), no permuted dataset reached the observed F
-(permutation $p = 1 \/ 2001 approx 0.0005$, the smallest possible), and the
-session-clustered Wald test gives $p = 9 times 10^(-49)$. The difference is clear but
-modest: context explains 1.9% of the variation in session skip rates ($eta^2 = 0.019$).
+The session--context pair means in @tab-anova differ from the play-level rates because each qualifying session--context pair receives equal weight, regardless of its play count. There is strong evidence that the six means differ ($F_(5, 11550) = 44.7$, $p = 8 times 10^(-46)$). Welch's ANOVA gives a similar result ($F = 45.1$, $p = 4 times 10^(-42)$). None of the 2,000 permutations reaches the observed F statistic, giving a permutation p-value of approximately 0.0005. The session-clustered Wald test also rejects equality of the context means ($p = 9 times 10^(-49)$). Despite this strong statistical evidence of significance, context accounts for only 1.9% of the variation in session--context skip rates ($eta^2 = 0.019$). 
+
 
 #figure(
   table(
@@ -554,24 +466,14 @@ modest: context explains 1.9% of the variation in session skip rates ($eta^2 = 0
     unit of the ANOVA.],
 ) <tab-anova>
 
-After the Bonferroni correction, 9 of the 15 pairs differ (@tab-pairwise in Appendix D),
-and the contexts fall into two groups. Catalog browsing (43.9%) and personalized
-playlists (45.8%) are low and do not differ from each other. The user's collection
-(52.4%), radio (53.8%), and charts (54.2%) are high and do not differ from one another.
-All six low-versus-high comparisons are significant, with gaps of 6.6 to 10.4
-percentage points. Editorial playlists (49.7%) sit in between: above catalog (by 5.8
-points) and below radio (4.2) and the user's collection (2.8). Listeners skip least when
-they search for something specific or get a playlist made for them, and most when they
-play from their own library, radio, or charts.
+Nine of the fifteen pairwise comparisons are significant after Bonferroni correction (@tab-pairwise). Catalog browsing and personalized playlists have the lowest mean skip rates, at 43.9% and 45.8%, with no statistically significant difference between them. The user's collection, radio, and charts have higher means of 52.4%, 53.8%, and 54.2%, respectively, with no significant pairwise differences within this group.
 
-== Do feature effects differ by context?
+All six comparisons between these lower- and higher-rate groups are significant, with differences of 6.6--10.4 percentage points. Editorial playlists have an intermediate mean of 49.7%, significantly above catalog browsing and below radio and the user's collection.
 
-Yes, but modestly, and most clearly for `duration`. In the track-clustered cell model,
-the 20 interaction terms are jointly significant ($chi^2_20 = 56.8$,
-$p = 2.2 times 10^(-5)$), although they raise $R^2$ only from 0.061 to 0.065.
-@tab-interactions breaks the test down by feature: `duration` and `bounciness` have
-significant interactions after the FDR correction (adjusted $p = 0.021$ each), while
-`energy` and `speechiness` show no evidence of context dependence.
+== Feature-by-context interactions
+
+The interaction tests provide evidence that audio-feature associations vary across contexts, but conclusions about individual features depend on how within-session dependence is handled. In the track-clustered cell model, the twenty interaction terms are jointly significant ($chi^2_20 = 56.8$, $p = 2.2 times 10^(-5)$), while increasing $R^2$ from 0.061 to 0.065. Duration and bounciness have significant feature-level tests after FDR adjustment ($p = 0.021$ each). The corresponding tests for `energy` and `speechiness` are not significant (@tab-interactions).
+
 
 #figure(
   table(
@@ -592,15 +494,10 @@ significant interactions after the FDR correction (adjusted $p = 0.021$ each), w
     (track); $p = 0.004$ (two-way).],
 ) <tab-interactions>
 
-@fig-slopes shows what the interactions mean. Longer tracks are skipped more in every
-context, but the slope in the listener's own collection, $+2.05$ points per SD (95% CI
-1.33 to 2.76, $p = 2 times 10^(-8)$), is two to five times the slopes elsewhere
-($+0.37$ to $+1.10$), none of which is distinguishable from zero. The two single terms
-that survive the FDR correction say the same thing: the duration slope is smaller in
-catalog browsing (by 1.5 points) and editorial playlists (by 1.7 points) than in the
-user's collection (adjusted $p = 0.038$ each). The `bounciness` pattern is weaker: its
-slope is significantly positive only in editorial playlists ($+1.44$ points, CI 0.10 to
-2.77), and that interaction term just misses the FDR cutoff (adjusted $p = 0.055$).
+The estimated duration slope is positive in every listening context and largest in the user's collection, at 2.05 percentage points per SD (95% CI 1.33--2.76). Estimates in other contexts range from 0.37 to 1.10 points, with intervals that include zero (@fig-slopes). The duration slope is lower in catalog browsing by 1.5 points and in editorial playlists by 1.7 points relative to the user's collection. Both interaction terms survive FDR correction ($p = 0.038$).
+
+For bounciness, the estimated slope is positive in editorial playlists, at 1.44 points per SD (95% CI 0.10--2.77, unadjusted). However, the difference between this slope and the slope in the user's collection does not survive FDR correction ($p = 0.055$).
+
 
 #figure(
   placement: top,
@@ -611,110 +508,49 @@ slope is significantly positive only in editorial playlists ($+1.44$ points, CI 
     confidence intervals.],
 ) <fig-slopes>
 
-The evidence weakens once session dependence is accounted for. With standard errors
-clustered by track and session, the 20 terms remain jointly significant ($p = 0.004$),
-but no single feature survives the FDR correction (`duration` $p = 0.048$ and
-`bounciness` $p = 0.054$ before correction, 0.107 after). The `duration` interaction is
-strongest for `skip_3`, where it survives two-way clustering (adjusted $p = 0.002$), and
-the joint test holds for cells with at least three plays ($p = 5 times 10^(-6)$) or five
-plays ($p = 0.0008$). The results support some context dependence, mainly for
-`duration` in the user's collection, but cannot pin down which individual interactions
-are real.
+With standard errors clustered by track and session, the twenty terms remain jointly significant for `skip_2` ($p = 0.004$), but none of feature-level tests survives FDR correction. The adjusted p-values for duration and bounciness are both 0.107. Duration shows stronger evidence of context dependence for `skip_3`, where its feature-level test remains significant under two-way clustering and FDR adjustment ($p = 0.002$). The joint cell-model test also remains significant when requiring at least three plays ($p = 5 times 10^(-6)$) or five plays ($p = 0.0008$) per cell.
+
+Overall, while the joint tests support context dependence, evidence for specific feature-by-context interactions on the primary outcome is inconclusive.
 
 == Robustness and diagnostics
 
-*Outcomes and thresholds.* Across the three skip definitions and three play thresholds
-(@tab-robust in Appendix D), the audio block is significant in all nine fits (HC3
-$p < 10^(-6)$). `duration` is positive and significant in all nine, and about three
-times larger for `skip_3` (3.2 to 3.7 points per SD). `speechiness` is positive in all
-nine and significant in six; `loudness` is negative in all nine and significant in six;
-`bounciness` is significant in only one. $R^2$ rises with the threshold (0.083 to 0.218
-for `skip_2`), as expected, since rates based on more plays are less noisy.
+*Outcomes and thresholds.* Across the three skip definitions and three minimum-play thresholds, the audio features remain jointly significant in all nine models (HC3 $p < 10^(-6)$). Duration is positive and significant throughout, with coefficients approximately three times larger for `skip_3` than for the earlier skip definitions. Speechiness is positive in all nine models and significant in six. Loudness is negative throughout and significant in six models, while bounciness is significant in only one model (@tab-robust). For `skip_2`, $R^2$ increases from 0.083 to 0.218 as the play threshold rises. This is consistent with less sampling noise in rates based on more plays, although the retained track sample also changes.
 
-*Unflagged plays.* Dropping the 3,145 unflagged plays leaves 5,305 tracks and changes
-no conclusion. `duration` falls from $+1.11$ to $+0.86$ but stays significant
-($p = 0.002$), `speechiness` barely moves ($+1.13$ to $+1.09$), and `loudness` becomes
-significant ($-1.12$, $p = 0.035$) (@tab-unlabeled).
+*Unflagged plays.* Excluding unflagged plays preserves the positive duration and speechiness associations. On the 5,305 tracks that satisfy the play threshold under both definitions, the duration coefficient decreases from 1.11 to 0.86 percentage points per SD but remains significant ($p = 0.002$). The speechiness estimate changes from 1.13 to 1.09 points. The loudness estimate becomes slightly more negative, at $-1.12$ points, with $p = 0.035$ (@tab-unlabeled).
 
-*Diagnostics.* The weighted residuals are centered on zero with no funnel shape
-(@fig-final-diag in Appendix C). The QQ plot has somewhat heavy tails (kurtosis 4.5),
-another reason to rely on HC3 and bootstrap intervals. The largest VIF is 4.44. One
-track has far more influence than the rest (Cook's $D = 0.70$; next largest 0.11): the
-most-played track (1,427 plays, skip rate 34%), which carries the largest weight.
-Refitting without it lowers $R^2$ from 0.083 to 0.078 and leaves `duration` ($+1.15$),
-`speechiness` ($+0.95$), and `loudness` ($-0.96$) close to their original values; only
-`bounciness` moves noticeably ($+0.55$ to $+0.95$).
+*Model Diagnostics.* The weighted residual plot exhbits no clear funnel pattern, while the QQ plot indicates moderately heavy tails, with kurtosis of 4.5 (@fig-final-diag). The largest VIF is 4.44. The most frequently played track, with 1,427 plays and a skip rate of 34%, also has the largest Cook's distance at 0.70 and is the most influential observation. Its large weight gives it high leverage. Excluding it decreases $R^2$ from 0.083 to 0.078. Duration ($+1.15$), speechiness ($+0.95$), and loudness ($-0.96$) remain close to their original estimates, while the bounciness coefficient increases from 0.55 to 0.95 percentage points per SD.
 
-*Alternative models.* The quasi-binomial logistic model agrees with WLS (@tab-logistic):
-all 21 coefficients have the same sign, and on the rate scale they differ from the WLS
-ones by at most 0.03 percentage points. Its audio block is significant (robust
-$chi^2_11 = 72.1$, $p = 5 times 10^(-11)$), and the same three features stand out:
-`duration` and `speechiness` (odds ratio 1.047 per SD each) and `loudness` (0.960,
-$p = 0.044$). The lasso keeps `duration` and `speechiness` among its largest
-coefficients, but its cross-validation curve is nearly flat: a model with no audio
-features predicts within one standard error of the best one. The features help explain
-skip rates but add little predictive accuracy. Finally, no squared term is significant
-after the FDR correction (smallest adjusted $p = 0.30$), so linear effects fit the data
-adequately.
+*Non-linearity.* Adding squared audio-feature terms provides no clear evidence of non-linearity after multiple-testing adjustment. The smallest adjusted p-value is 0.30, and no term increases $R^2$ by more than 0.0024 (@tab-nonlinear).
 
 = Conclusion and Discussion
 
-*Audio features and skipping.* A track's audio features are associated with how often
-it is skipped, even after accounting for popularity, release year, and listening
-context, but the association is small. Together the features explain under 3% of the
-variation in track skip rates beyond the controls, and no feature moves the `skip_2`
-rate by more than about one percentage point per SD. Two effects hold up under every
-check: longer and more speech-like tracks are skipped more often. Louder tracks are
-probably skipped slightly less, but that effect is borderline. The acousticness,
-bounciness, and energy effects seen in the baseline do not survive once collinearity is
-removed and the standard errors allow for extra variation between tracks.
+Audio features are associated with track skip rates after adjustment for popularity, release year, and listening context, but their additional explanatory power is small. Adding all sixteen audio features increases $R^2$ by approximately 0.027. Duration shows the most consistent positive association across models. Speechiness is also consistently positive, although its statistical significance varies with the outcome definition and play threshold. Logistic regression gives similar estimates, while the regularized models suggest limited predictive improvement beyond the controls.
 
-*Context and feature effects.* Context changes these associations only modestly. The
-clearest case is duration, whose link to skipping is two to five times stronger in the
-listener's own collection than in other contexts. One possible reason is that listeners
-already know the songs in their collection and move on quickly from long ones. The joint
-interaction test is significant under every clustering choice, but once session
-dependence is accounted for we cannot say which individual interactions differ.
+Several listening-context measures have larger standardized associations with skipping than the audio features. Shuffle share, mean session position, and radio share are associated with differences of approximately 1.6--3.1 percentage points per SD. The session--context comparison also shows substantial differences in mean skip rates, from approximately 44% in catalog browsing to 54% on radio and charts. These findings suggest that listening context is relevant when interpreting track-level skipping patterns.
 
-*How a track is reached matters more than how it sounds.* The largest effects belong to
-the controls: shuffle share, typical session position, and radio share each move the
-skip rate by 1.6 to 3.1 points per SD, more than any audio feature. The ANOVA shows the
-same from the session side, with skip rates of about 44% in catalog browsing and 54% on
-radio and charts. For a streaming service, when and how a track is served may matter
-more for skips than what it sounds like.
+The interaction analyses provide evidence that audio-feature associations vary by context. Duration has its largest estimated slope in the user's collection, but the evidence for individual feature-by-context differences weakens when standard errors account for both track and session dependence. For the primary outcome (`skip_2`), the joint interaction test remains significant under two-way clustering, but none of the individual feature-level tests survive multiple-testing adjustment.
 
-*Limitations.* The data are observational, so these are associations, not causal
-effects; long tracks might be skipped more because of their length or because they are
-played in settings where people skip more. The public sample has no user identifiers, so
-we account for dependence within tracks and sessions but not within users. The data
-cover 18 days, the five-play threshold keeps only the 10.6% of tracks played most often,
-the popularity measure is nearly constant, and `mechanism` and `organism` are
-undocumented. A linear model for a bounded outcome kept all fitted values well inside
-$[0, 1]$, and a logistic model gave the same conclusions.
+*Limitations.* The observational design does not establish causal effects, and unmeasured listening conditions may act as confounding variables to influence both track selection and skipping. The sample covers only eighteen days, and applying the five-play threshold retains only 10.6% of observed tracks. Popularity varies little, limiting our ability to assess its association with skipping. The absence of user identifiers prevents us from accounting for dependence across sessions belonging to the same listener.
 
-*Challenges.* Most tracks are played only once or twice, which forced us to aggregate to
-tracks and choose a play threshold, which we then checked with stricter ones. Strong
-collinearity made the baseline coefficients uninterpretable and left us choosing between
-four rhythm features that fit almost equally well. Dependence between plays in a session
-required clustering in more than one way. Finally, classical and robust standard errors
-disagreed for several features, which we resolved with a bootstrap.
+Our uncertainty estimates also have limitations. HC3 standard errors and the track-level bootstrap do not directly address dependence between tracks that share sessions. We examine session dependence separately in the interaction analysis. In addition, we selected the reduced model and interaction features using the same data, and the reported intervals do not incorporate all uncertainty from those choices.
 
-*Future work.* The full Music Streaming Sessions Dataset has about 160 million sessions
-@brost2019sessions, enough to estimate the context interactions precisely and to lower
-the play threshold. With user identifiers, a mixed-effects model with random effects for
-users, sessions, and tracks would handle the dependence directly. Richer context, such
-as playlist type, could help explain the more than 90% of the variation our model leaves
-unexplained.
+*Challenges.* The main project challenges were sparse play counts,  multicollinearity, and dependence among observations. We addressed sparse play counts through weighting and a minimum-play threshold, alongside sensitivity analyses restricted to tracks with at least 10 or 20 plays. We limited multicollinearity by comparing reduced models, and accounted for dependence with clustered standard errors, though dependence was ultimately only partly addressed. Throughout, we emphasized robust uncertainty estimates.
+
+*Future work.* The full Music Streaming Sessions Dataset contains about 160 million sessions @brost2019sessions. Using a larger sample could improve precision and extend the analysis to less frequently played tracks. With user identifiers, a mixed-effects model could account for variation across users, sessions, and tracks. More detailed measures of playlist characteristics and listening intent could also help explain variation not captured by the current predictors.
 
 // Appendix goes before the reference list, as in IEEE papers.
+
+= Code Availability
+
+Analyses were conducted in Python using pandas, statsmodels @seabold2010statsmodels, SciPy, and scikit-learn. The analysis code is available at #link("https://github.com/NoahSchiro/stat139_final")[github.com/NoahSchiro/stat139_final]
+
+= Acknolwedgement
+
+Thank you to James and the STAT 139 course staff for an awesome semester!
+
 #heading(numbering: none)[Appendix A: Variable summary]
 
-@tab-summary gives play-level summary statistics for the numeric variables in
-@tab-variables, computed over all 167,880 plays after cleaning. `loudness` and
-`tempo` have a few missing values because impossible readings were masked;
-`us_popularity_estimate` is concentrated at the top of its range (median 99.99, IQR
-0.085); and `instrumentalness` has a median of exactly zero, since most tracks are
-vocal with a small tail of instrumental ones.
+@tab-summary reports play-level summary statistics for the numeric variables after cleaning. Loudness and tempo contain a small number of missing values because invalid readings were masked. Popularity is concentrated near the upper end of its range, with a median of 99.99 and an IQR of 0.085. Instrumentalness has a median of zero and a strongly right-skewed distribution.
 
 #figure(
   placement: top,
@@ -830,7 +666,7 @@ dominates Model B.
 
 #heading(numbering: none)[Appendix C: Model comparison and diagnostics]
 
-@tab-specs compares the four reduced specifications. Each drops `mechanism` and
+@tab-specs compares the four reduced models. Each drops `mechanism` and
 `organism` and keeps one rhythm feature. @tab-modelb-full gives the complete Model B
 with classical and HC3 standard errors, and @fig-final-diag shows its diagnostics.
 
@@ -849,7 +685,7 @@ with classical and HC3 standard errors, and @fig-final-diag shows its diagnostic
       ("D: dyn_range_mean", "0.0832", "0.0796", "−3373.5", "4.47", "10.57", "+0.50"),
     )),
   ),
-  caption: [Reduced specifications A to D. Audio $F$ is the nested F-test of each
+  caption: [Reduced models A to D. Audio $F$ is the nested F-test of each
     model's eleven audio features against the controls ($p < 10^(-17)$ for all four).
     The rhythm coefficient is in percentage points per SD; its classical $p$-values are
     0.130, 0.033, 0.677, and 0.034. For reference, the full baseline has $R^2 = 0.0903$
@@ -1076,11 +912,9 @@ controls' effect from the weighted outcome and from all sixteen audio features, 
 fit lasso and ridge regressions with the penalty chosen by 10-fold cross-validation
 (@tab-regularized, @fig-lasso). The cross-validation curve is nearly flat. The model
 with every audio coefficient set to zero has a CV error of 0.3329, within one standard
-error of the minimum ($0.3280 + 0.0078 = 0.3358$), so the one-SE rule sets every
-coefficient to zero. At the minimum-error penalty, the largest lasso coefficients are
-`duration`, `speechiness`, `mechanism`, `acousticness`, and `bounciness`. The features
-carry a real but small signal that is easy to detect in a hypothesis test but hard to
-use for prediction.
+error of the minimum ($0.3280 + 0.0078 = 0.3358$), so the one-SE rule sets all audio-feature
+coefficients to zero. At the minimum-error penalty, the largest lasso coefficients are
+`duration`, `speechiness`, `mechanism`, `acousticness`, and `bounciness`. Our Ridge/Lasso results show that a null model falls within one standard error of the best-performing regularized model. The audio features are indeed jointly associated with skip rate, but the cross-validation results indicate that their predictive contribution beyond the controls is small. 
 
 #figure(
   table(
@@ -1119,8 +953,7 @@ use for prediction.
     the one-SE penalty (dotted).],
 ) <fig-lasso>
 
-*Curvature.* @tab-nonlinear adds one squared term at a time to Model B. None is
-significant after the FDR correction, and none raises $R^2$ by more than 0.0024. The
+*Curvature.* @tab-nonlinear adds one squared term at a time to Model B to test non-linearity. After false discovery rate (FDR) correction, all squared terms are not significant, and none of them raise $R^2$ by more than 0.0024. The
 partial residual plots in @fig-partial show LOWESS curves that follow the straight-line
 fits closely.
 
@@ -1159,7 +992,9 @@ fits closely.
 #heading(numbering: none)[Appendix F: Additional exploratory figures]
 
 @fig-pause, @fig-hour, @fig-duration-context, and @fig-popularity are selected from the
-EDA report. They describe patterns that did not enter the models directly.
+EDA report. These figures provide additional descriptive summaries of skip rates by pause
+pattern and time of day, track duration across listening contexts, and the
+distribution of track popularity.
 
 #fig(
   "10_skip_rate_by_pause.png",
